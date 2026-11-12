@@ -33,6 +33,15 @@ Configuration can be found under `Stores -> Configuration -> Catalog -> Tweakwis
 
 - **Backend API Access Token** (optional): Enter the backend API token if you want to use the Tweakwise backend API to retrieve attributes when creating attribute landing pages. Leave empty if you manage attribute landing page filters manually.
 
+## JavaScript tests
+
+Run the admin JavaScript tests from the module directory:
+
+```sh
+npm ci
+npm test
+```
+
 ## API outage safety
 
 When Tweakwise marks the current request as failed, attribute landing pages use
