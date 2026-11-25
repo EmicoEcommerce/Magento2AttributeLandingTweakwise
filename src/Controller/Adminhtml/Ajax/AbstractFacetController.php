@@ -27,7 +27,7 @@ abstract class AbstractFacetController extends Action implements HttpPostActionI
      */
     public function __construct(
         Context $context,
-        private readonly Config $config,
+        protected readonly Config $config,
         protected readonly StoreManagerInterface $storeManager,
         protected readonly BackendApiClient $backendApiClient,
     ) {

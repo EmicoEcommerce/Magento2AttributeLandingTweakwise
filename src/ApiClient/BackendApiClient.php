@@ -99,24 +99,8 @@ class BackendApiClient
      */
     public function getAttributes(Store $store): array
     {
-        $cacheKey = $this->getCacheKey('attributes', (int)$store->getId());
-        if ($this->cacheExists($cacheKey)) {
-            return $this->getFromCache($cacheKey);
-        }
-
-        $attributes = [];
         try {
-            foreach ($this->getPaginatedRecords($store, 'attribute') as $record) {
-                $attributes[$record['Id']] = [
-                    'value' => $record['UrlName'],
-                    'label' => $record['Name'],
-                    'id' => $record['Id']
-                ];
-            }
-
-            $this->cache->save($this->jsonSerializer->serialize($attributes), $cacheKey, [], $this->getCacheLifetime());
-
-            return $attributes;
+            return $this->getAttributesOrFail($store);
         } catch (GuzzleException | Exception $e) {
             $this->logger->critical(
                 'Retrieving attributes from Tweakwise Backend API failed',
@@ -129,38 +113,52 @@ class BackendApiClient
     }
 
     /**
+     * Same as getAttributes(), but throws instead of returning an empty list when the request fails.
+     *
+     * @param Store $store
+     * @return array
+     * @throws GuzzleException
+     * @throws LocalizedException
+     */
+    public function getAttributesOrFail(Store $store): array
+    {
+        $cacheKey = $this->getCacheKey('attributes', (int)$store->getId());
+        if ($this->cacheExists($cacheKey)) {
+            return $this->getFromCache($cacheKey);
+        }
+
+        try {
+            $records = $this->getPaginatedRecords($store, 'attribute');
+        } catch (UnexpectedValueException $e) {
+            throw new LocalizedException(
+                __('The Tweakwise Backend API returned an invalid attribute response.'),
+                $e
+            );
+        }
+
+        $attributes = [];
+        foreach ($records as $record) {
+            $attributes[$record['Id']] = [
+                'value' => $record['UrlName'],
+                'label' => $record['Name'],
+                'id' => $record['Id']
+            ];
+        }
+
+        $this->cache->save($this->jsonSerializer->serialize($attributes), $cacheKey, [], $this->getCacheLifetime());
+
+        return $attributes;
+    }
+
+    /**
      * @param Store $store
      * @param int $filterTemplate
      * @return array
      */
     public function getAttributesFromFilterTemplate(Store $store, int $filterTemplate): array
     {
-        $cacheKey = $this->getCacheKey('attributes', (int)$store->getId(), filterTemplate: $filterTemplate);
-        if ($this->cacheExists($cacheKey)) {
-            return $this->getFromCache($cacheKey);
-        }
-
-        $attributes = [];
         try {
-            $response = $this->doRequest(sprintf('filtertemplate/%s/attribute', $filterTemplate), $store);
-            $contents = $response->getBody()->getContents();
-            $result = $this->jsonSerializer->unserialize($contents);
-            $result = is_array($result) ? $result : [];
-
-            $allAttributes = $result ? $this->getAttributes($store) : [];
-            if (
-                $result
-                && $allAttributes === []
-                && !$this->cacheExists($this->getCacheKey('attributes', (int)$store->getId()))
-            ) {
-                return [];
-            }
-
-            $attributes = $this->mapFilterTemplateAttributes($result, $allAttributes);
-
-            $this->cache->save($this->jsonSerializer->serialize($attributes), $cacheKey, [], $this->getCacheLifetime());
-
-            return $attributes;
+            return $this->getAttributesFromFilterTemplateOrFail($store, $filterTemplate);
         } catch (GuzzleException | Exception $e) {
             $this->logger->critical(
                 'Retrieving filter template attributes from Tweakwise Backend API failed',
@@ -170,6 +168,39 @@ class BackendApiClient
             );
             return [];
         }
+    }
+
+    /**
+     * Same as getAttributesFromFilterTemplate(), but throws instead of returning an empty list when a request fails.
+     *
+     * @param Store $store
+     * @param int $filterTemplate
+     * @return array
+     * @throws GuzzleException
+     * @throws LocalizedException
+     */
+    public function getAttributesFromFilterTemplateOrFail(Store $store, int $filterTemplate): array
+    {
+        $cacheKey = $this->getCacheKey('attributes', (int)$store->getId(), filterTemplate: $filterTemplate);
+        if ($this->cacheExists($cacheKey)) {
+            return $this->getFromCache($cacheKey);
+        }
+
+        $response = $this->doRequest(sprintf('filtertemplate/%s/attribute', $filterTemplate), $store);
+        $result = $this->jsonSerializer->unserialize($response->getBody()->getContents());
+        if (!is_array($result)) {
+            throw new LocalizedException(
+                __('The Tweakwise Backend API returned an invalid filter template response.')
+            );
+        }
+
+        // Fail instead of caching an incomplete result when the attribute lookup fails
+        $allAttributes = $result ? $this->getAttributesOrFail($store) : [];
+        $attributes = $this->mapFilterTemplateAttributes($result, $allAttributes);
+
+        $this->cache->save($this->jsonSerializer->serialize($attributes), $cacheKey, [], $this->getCacheLifetime());
+
+        return $attributes;
     }
 
     /**
