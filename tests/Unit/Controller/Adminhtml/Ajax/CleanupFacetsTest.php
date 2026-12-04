@@ -21,6 +21,7 @@ use Tweakwise\AttributeLandingTweakwise\Controller\Adminhtml\Ajax\FacetAttribute
 use Tweakwise\AttributeLandingTweakwise\Controller\Adminhtml\Ajax\Facets;
 use Tweakwise\AttributeLandingTweakwise\Model\Client\Response\CleanupFacetResponse;
 use Tweakwise\AttributeLandingTweakwise\Model\Config;
+use Tweakwise\Magento2Tweakwise\Exception\ApiException;
 use Tweakwise\Magento2Tweakwise\Model\Client;
 use Tweakwise\Magento2Tweakwise\Model\Client\Request;
 use Tweakwise\Magento2Tweakwise\Model\Client\RequestFactory;
@@ -108,6 +109,34 @@ class CleanupFacetsTest extends Unit
         $helper->shouldReceive('getTweakwiseId')->with(2, 42)->andReturn('1000242');
         $client = Mockery::mock(Client::class);
         $client->shouldReceive('request')->with($facetRequest)->andReturnNull();
+        $controller = new CleanupFacets(Mockery::mock(Context::class)->shouldIgnoreMissing(), $this->config(), $stores, Mockery::mock(BackendApiClient::class), $request, $this->jsonFactory($json = $this->errorJson()), $client, $factory, $helper);
+
+        $this->assertSame($json, $controller->execute());
+    }
+
+    public function testNavigatorApiExceptionIsReturnedAsJsonError(): void
+    {
+        $request = Mockery::mock(RequestInterface::class);
+        $request->shouldReceive('getParam')->with('category_id')->andReturn('42');
+        $request->shouldReceive('getParam')->with('store_id')->andReturn('2');
+        $request->shouldReceive('getParam')->with('filter_template')->andReturn('');
+        $request->shouldReceive('getParam')->with('store')->andReturnNull();
+        $request->shouldReceive('getParam')->with('website')->andReturnNull();
+        $request->shouldReceive('setParams')->with(['store' => 2, 'website' => 0])->once();
+        $request->shouldReceive('setParams')->with(['store' => null, 'website' => null])->once();
+        $store = $this->store(2);
+        $stores = Mockery::mock(StoreManagerInterface::class);
+        $stores->shouldReceive('getStore')->with(2)->andReturn($store);
+        $stores->shouldReceive('getStore')->withNoArgs()->andReturn($store);
+        $stores->shouldReceive('setCurrentStore')->with(2)->twice();
+        $facetRequest = Mockery::mock(Request::class);
+        $facetRequest->shouldReceive('setParameter')->with('tn_cid', '1000242');
+        $factory = Mockery::mock(RequestFactory::class);
+        $factory->shouldReceive('create')->andReturn($facetRequest);
+        $helper = Mockery::mock(Helper::class);
+        $helper->shouldReceive('getTweakwiseId')->with(2, 42)->andReturn('1000242');
+        $client = Mockery::mock(Client::class);
+        $client->shouldReceive('request')->with($facetRequest)->andThrow(new ApiException('Timeout'));
         $controller = new CleanupFacets(Mockery::mock(Context::class)->shouldIgnoreMissing(), $this->config(), $stores, Mockery::mock(BackendApiClient::class), $request, $this->jsonFactory($json = $this->errorJson()), $client, $factory, $helper);
 
         $this->assertSame($json, $controller->execute());

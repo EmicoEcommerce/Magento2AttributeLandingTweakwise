@@ -136,7 +136,14 @@ class CleanupFacets extends AbstractFacetController
             $facetRequest->setParameter('tn_ft', $template);
         }
 
-        $response = $this->client->request($facetRequest);
+        try {
+            $response = $this->client->request($facetRequest);
+        } catch (LocalizedException $e) {
+            throw $e;
+        } catch (Exception $e) {
+            throw new LocalizedException(__('Unable to load the available Tweakwise filters.'), $e);
+        }
+
         if (!$response instanceof CleanupFacetResponse || !array_key_exists('facets', $response->toArray())) {
             throw new LocalizedException(__('Unable to load the available Tweakwise filters.'));
         }

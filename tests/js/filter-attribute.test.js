@@ -414,6 +414,60 @@ test('restores the saved attribute when the value was cleared while initial opti
     expect(field.initAttributeValueField).toHaveBeenCalledWith('color');
 });
 
+test('keeps the attribute field working when the initial options request fails', async () => {
+    let rejectRequest;
+    const field = {
+        ...attributeComponent,
+        initialOptionsPending: true,
+        savedValue: 'color',
+        value: () => 'color',
+        source: {get: () => 'current'},
+        fetchOptions: () => new Promise((resolve, reject) => { rejectRequest = reject; }),
+        setRestoredValue: jest.fn(),
+        subscribeAttribute: jest.fn(),
+        initAttributeValueField: jest.fn()
+    };
+
+    const request = field.refreshOptions();
+    rejectRequest(new Error('failed'));
+    await request;
+    expect(field.initialOptionsPending).toBe(false);
+    expect(field.setRestoredValue).not.toHaveBeenCalled();
+    expect(field.subscribeAttribute).toHaveBeenCalledTimes(1);
+    expect(field.initAttributeValueField).toHaveBeenCalledWith('color');
+});
+
+test('ignores a failed options request after a newer request', async () => {
+    const data = {'data.category_id': '42', 'data.tweakwise_filter_template': '17'};
+    const requests = [];
+    const field = {
+        ...attributeComponent,
+        initialOptionsPending: true,
+        savedValue: 'color',
+        value: () => 'color',
+        options: () => [{value: 'color'}],
+        source: {get: (key) => data[key]},
+        fetchOptions() {
+            this.optionsRequestId = (this.optionsRequestId || 0) + 1;
+            return new Promise((resolve, reject) => requests.push({resolve, reject}));
+        },
+        setRestoredValue: jest.fn(),
+        subscribeAttribute: jest.fn(),
+        initAttributeValueField: jest.fn()
+    };
+
+    const oldRequest = field.refreshOptions();
+    data['data.category_id'] = '43';
+    const newRequest = field.refreshOptions();
+    requests[0].reject(new Error('failed'));
+    await oldRequest;
+    expect(field.subscribeAttribute).not.toHaveBeenCalled();
+    requests[1].resolve();
+    await newRequest;
+    expect(field.setRestoredValue).toHaveBeenCalledTimes(1);
+    expect(field.subscribeAttribute).toHaveBeenCalledTimes(1);
+});
+
 test('shows the server error message when the cleanup request fails', () => {
     const fixture = createRows([{attribute: 'color'}]);
     const request = deferredAjax();

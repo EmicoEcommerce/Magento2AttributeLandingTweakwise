@@ -77,11 +77,12 @@ define([
             const categoryId = this.source.get('data.category_id');
             const request = this.fetchOptions();
             const requestId = this.optionsRequestId;
+            const isLatest = () => requestId === this.optionsRequestId &&
+                filterTemplate === this.source.get('data.tweakwise_filter_template') &&
+                categoryId === this.source.get('data.category_id');
 
             return request.then(() => {
-                if (requestId !== this.optionsRequestId ||
-                    filterTemplate !== this.source.get('data.tweakwise_filter_template') ||
-                    categoryId !== this.source.get('data.category_id')) {
+                if (!isLatest()) {
                     return;
                 }
 
@@ -100,6 +101,15 @@ define([
                     return;
                 }
                 this.restoreValue(currentAttributeValue);
+            }, () => {
+                if (!isLatest() || !this.initialOptionsPending) {
+                    return;
+                }
+
+                // Keep the saved attribute and its value field usable when the options cannot be loaded
+                this.initialOptionsPending = false;
+                this.subscribeAttribute();
+                this.initAttributeValueField(this.value());
             });
         },
 
