@@ -15,10 +15,11 @@ use Magento\Store\Model\Store;
 use Magento\Store\Model\StoreManagerInterface;
 use Tweakwise\AttributeLandingTweakwise\ApiClient\BackendApiClient;
 use Tweakwise\AttributeLandingTweakwise\Model\Client\Request\FacetAttributeRequest;
+use Tweakwise\AttributeLandingTweakwise\Model\Client\Response\FacetAttributesResponse;
 use Tweakwise\AttributeLandingTweakwise\Model\Config;
+use Tweakwise\Magento2Tweakwise\Exception\ApiException;
 use Tweakwise\Magento2Tweakwise\Model\Client;
 use Tweakwise\Magento2Tweakwise\Model\Client\RequestFactory;
-use Tweakwise\AttributeLandingTweakwise\Model\Client\Response\FacetAttributesResponse;
 use Tweakwise\Magento2TweakwiseExport\Model\Helper;
 
 class FacetAttributes extends AbstractFacetController
@@ -106,8 +107,17 @@ class FacetAttributes extends AbstractFacetController
             $facetAttributeRequest->setParameter('tn_cid', $categoryId);
         }
 
-        /** @var FacetAttributesResponse $response */
-        $response = $this->client->request($facetAttributeRequest);
+        try {
+            /** @var FacetAttributesResponse $response */
+            $response = $this->client->request($facetAttributeRequest);
+        } catch (ApiException $exception) {
+            // The requested category or facet may not exist in every store's index.
+            if ($exception->getCode() === 404) {
+                return [];
+            }
+
+            throw $exception;
+        }
 
         if (!$response->getAttributes()) {
             return [];
