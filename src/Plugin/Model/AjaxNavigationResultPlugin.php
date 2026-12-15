@@ -2,6 +2,8 @@
 
 namespace Tweakwise\AttributeLandingTweakwise\Plugin\Model;
 
+use Emico\AttributeLanding\Api\Data\LandingPageInterface;
+use Emico\AttributeLanding\Api\UrlRewriteGeneratorInterface;
 use Emico\AttributeLanding\Model\Config as AlpConfig;
 use Emico\AttributeLanding\Model\LandingPageContext;
 use Magento\Framework\App\Request\Http as MagentoHttpRequest;
@@ -96,8 +98,23 @@ class AjaxNavigationResultPlugin
             return $this->appendPageParam($responseUrl, $page);
         }
 
-        $baseUrl = $this->urlBuilder->getUrl('', ['_direct' => $landingPage->getUrlPath()]);
+        $baseUrl = $this->urlBuilder->getUrl('', ['_direct' => $this->getRequestPath($landingPage)]);
         return $this->appendPageParam($baseUrl, $page);
+    }
+
+    /**
+     * Use the URL rewrite request path so the canonical includes the configured category URL suffix.
+     *
+     * @param LandingPageInterface $landingPage
+     * @return string|null
+     */
+    private function getRequestPath(LandingPageInterface $landingPage): ?string
+    {
+        if (!$landingPage instanceof UrlRewriteGeneratorInterface) {
+            return $landingPage->getUrlPath();
+        }
+
+        return $landingPage->getUrlRewriteRequestPath();
     }
 
     /**

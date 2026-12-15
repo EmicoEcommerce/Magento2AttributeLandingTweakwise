@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tweakwise\Test\Unit\Plugin\Model;
 
 use Emico\AttributeLanding\Api\Data\LandingPageInterface;
+use Emico\AttributeLanding\Api\UrlRewriteGeneratorInterface;
 use Emico\AttributeLanding\Model\Config as AlpConfig;
 use Emico\AttributeLanding\Model\LandingPageContext;
 use Emico\CodeCept\Test\Unit;
@@ -129,6 +130,31 @@ class AjaxNavigationResultPluginTest extends Unit
         $this->alpConfig->shouldReceive('isCanonicalSelfReferencingEnabled')->andReturn(false);
         $landingPage->shouldReceive('getUrlPath')->andReturn('red-pants.html');
         $this->urlBuilder->shouldReceive('getUrl')->with('', ['_direct' => 'red-pants.html'])->andReturn('https://shop.test/red-pants.html');
+
+        $result = $this->subject->aroundGetCanonicalUrl(
+            Mockery::mock(AjaxNavigationResult::class),
+            static fn (string $responseUrl): string => $responseUrl,
+            'https://example.com/ignored'
+        );
+
+        $this->assertSame('https://shop.test/red-pants.html?p=2', $result);
+    }
+
+    public function testAroundGetCanonicalUrlIncludesCategoryUrlSuffixWhenSelfReferencingDisabled(): void
+    {
+        $landingPage = Mockery::mock(LandingPageInterface::class, UrlRewriteGeneratorInterface::class);
+
+        $this->request->shouldReceive('getParam')->with('__tw_ajax_type')->andReturn('landingpage');
+        $this->landingPageContext->shouldReceive('isOnLandingPage')->andReturn(true);
+        $this->landingPageContext->shouldReceive('getLandingPage')->andReturn($landingPage);
+        $this->request->shouldReceive('getParam')->with('p')->andReturn('2');
+        $landingPage->shouldReceive('getCanonicalUrl')->andReturn(null);
+        $this->alpConfig->shouldReceive('isCanonicalSelfReferencingEnabled')->andReturn(false);
+        $landingPage->shouldReceive('getUrlPath')->andReturn('red-pants');
+        $landingPage->shouldReceive('getUrlRewriteRequestPath')->andReturn('red-pants.html');
+        $this->urlBuilder->shouldReceive('getUrl')
+            ->with('', Mockery::type('array'))
+            ->andReturnUsing(static fn (string $route, array $params): string => 'https://shop.test/' . $params['_direct']);
 
         $result = $this->subject->aroundGetCanonicalUrl(
             Mockery::mock(AjaxNavigationResult::class),
