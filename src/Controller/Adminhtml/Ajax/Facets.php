@@ -55,9 +55,12 @@ class Facets extends AbstractFacetController
     {
         $result = $this->resultJsonFactory->create();
 
+        $storeId = (int)$this->request->getParam('store_id');
+        $stores = $storeId ? [$this->storeManager->getStore($storeId)] : $this->storeManager->getStores();
+
         $facets = [];
         /** @var Store $store */
-        foreach ($this->storeManager->getStores() as $store) {
+        foreach ($stores as $store) {
             if ($this->isBackendApiEnabled($store)) {
                 $facets = array_merge($this->executeBackendApiRequest($store), $facets);
                 continue;
