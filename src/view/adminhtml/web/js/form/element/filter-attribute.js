@@ -13,17 +13,13 @@ define([
             this._super();
 
             this.savedValue = this.value();
-            this.value('');
 
             this.setOtherFieldVisibility(this.savedValue);
 
-            this.fetchOptions().then(function () {
-                this.setRestoredValue();
-                this.subscribeAttribute();
-                this.subscribeFilterTemplate();
-                this.subscribeCategoryId();
-                this.initAttributeValueField(this.value());
-            }.bind(this));
+            this.initialOptionsPending = true;
+            this.subscribeFilterTemplate();
+            this.subscribeCategoryId();
+            this.refreshOptions();
 
             return this;
         },
@@ -61,10 +57,7 @@ define([
             const categoryIdPath = 'emico_attributelanding_page_form.emico_attributelanding_page_form.general.category_id';
             registry.get(categoryIdPath, (categoryField) => {
                 categoryField.value.subscribe((newCategoryId) => {
-                    const currentAttributeValue = this.value();
-                    this.fetchOptions().then(() => {
-                        this.restoreValue(currentAttributeValue);
-                    });
+                    this.refreshOptions();
                 });
             });
         },
@@ -73,11 +66,50 @@ define([
             const filterTemplatePath = 'emico_attributelanding_page_form.emico_attributelanding_page_form.general.tweakwise_filter_template';
             registry.get(filterTemplatePath, (filterTemplateField) => {
                 filterTemplateField.value.subscribe((newFilterTemplate) => {
-                    const currentAttributeValue = this.value();
-                    this.fetchOptions().then(() => {
-                        this.restoreValue(currentAttributeValue);
-                    });
+                    this.refreshOptions();
                 });
+            });
+        },
+
+        refreshOptions: function () {
+            const currentAttributeValue = this.value();
+            const filterTemplate = this.source.get('data.tweakwise_filter_template');
+            const categoryId = this.source.get('data.category_id');
+            const request = this.fetchOptions();
+            const requestId = this.optionsRequestId;
+            const isLatest = () => requestId === this.optionsRequestId &&
+                filterTemplate === this.source.get('data.tweakwise_filter_template') &&
+                categoryId === this.source.get('data.category_id');
+
+            return request.then(() => {
+                if (!isLatest()) {
+                    return;
+                }
+
+                if (this.initialOptionsPending) {
+                    this.initialOptionsPending = false;
+                    // Restore unless the user selected another attribute; an emptied value is restored as well
+                    if (!this.value() || this.value() === this.savedValue) {
+                        this.setRestoredValue();
+                    }
+                    this.subscribeAttribute();
+                    this.initAttributeValueField(this.value());
+                    return;
+                }
+
+                if (currentAttributeValue !== this.value()) {
+                    return;
+                }
+                this.restoreValue(currentAttributeValue);
+            }, () => {
+                if (!isLatest() || !this.initialOptionsPending) {
+                    return;
+                }
+
+                // Keep the saved attribute and its value field usable when the options cannot be loaded
+                this.initialOptionsPending = false;
+                this.subscribeAttribute();
+                this.initAttributeValueField(this.value());
             });
         },
 
@@ -117,11 +149,6 @@ define([
 
             if (optionExists) {
                 this.value(valueToRestore);
-            } else {
-                const firstOption = this.options()[0];
-                if (firstOption) {
-                    this.value(firstOption.value);
-                }
             }
         },
 
@@ -130,6 +157,7 @@ define([
             const formKey = $('[name="form_key"]').val();
             const filterTemplate = this.source.get('data.tweakwise_filter_template');
             const categoryId = this.source.get('data.category_id');
+            const requestId = this.optionsRequestId = (this.optionsRequestId || 0) + 1;
 
             return $.ajax({
                 url: url,
@@ -137,10 +165,15 @@ define([
                 data: {
                     form_key: formKey,
                     category_id: categoryId,
-                    filter_template: filterTemplate
+                    filter_template: filterTemplate,
+                    store_id: this.source.get('data.store_id')
                 }
             }).done(function (response) {
-                this.options(response);
+                if (requestId === this.optionsRequestId &&
+                    filterTemplate === this.source.get('data.tweakwise_filter_template') &&
+                    categoryId === this.source.get('data.category_id')) {
+                    this.options(response);
+                }
             }.bind(this));
         },
 
